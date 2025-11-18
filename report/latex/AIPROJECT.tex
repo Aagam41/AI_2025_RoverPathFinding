@@ -1,0 +1,207 @@
+\documentclass[11pt]{exam}
+
+% Packages
+\usepackage[a4paper, margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{arydshln}
+\usepackage{dashrule}
+\usepackage{booktabs}
+\usepackage{setspace}
+\usepackage{adjustbox}
+\setstretch{1.2}
+
+
+% \unframedsolutions
+
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+	backgroundcolor=\color{backcolour},   
+	commentstyle=\color{codegreen},
+	keywordstyle=\color{magenta},
+	numberstyle=\tiny\color{codegray},
+	stringstyle=\color{codepurple},
+	basicstyle=\ttfamily\footnotesize,
+	breakatwhitespace=true,         
+	breaklines=true,    
+	captionpos=b,                    
+	keepspaces=true, 
+	numbers=left,                    
+	numbersep=-10pt, 
+	showspaces=false,                
+	showstringspaces=false, 
+	showtabs=false, 
+	tabsize=2
+}
+\lstset{style=mystyle}
+
+% ----------------- HEADER & FOOTER -----------------
+\headrule
+\footrule
+
+% Header
+\lhead{CSE 518 Artificial Intelligence}
+\chead{\textbf{Course Project Part 2}}
+\rhead{\includegraphics[width=35mm]{au_logo.png}}
+
+% Footer
+\lfoot{Monsoon Semester}
+\cfoot{Page \thepage\ of \numpages}
+\rfoot{MTech CSE 2025}
+% ---------------------------------------------------
+
+
+\title{
+	\textbf{CSE 518: Artificial Intelligence}\\
+	Progress report — Reflex \& Path-Planning for Planetary Rover\\
+	\small Course Project Part 2
+}
+\author{Aagam Sheth (AU2544006)}
+\date{\today}
+
+\begin{document}
+	\maketitle
+	\thispagestyle{headandfoot}
+		
+	
+	\section{Overview}
+	This report summarizes the progress made in implementing the reflex and path planning modules for the Planetary Exploration Rover. The implementation is contained within the Jupyter Notebook \texttt{CSE518\_Project\_Part1.ipynb}, which defines the classes \texttt{TerrainType}, \texttt{GridEnvironment}, \texttt{AStarHeuristics}, \texttt{AStarPlanner}, and \texttt{MarsRover}.
+	
+	\section{Reflex Module}
+	The reflex module governs immediate decisions based on the rover's current percepts such as terrain type and remaining battery. These reflexes override long term planning when critical thresholds are reached.
+	
+	\begin{itemize}
+		\item \textbf{Critical battery (\( \leq 20\% \))}: The rover immediately plans a path to the nearest reachable recharge station using the A* planner. If unreachable, it terminates exploration.
+		\item \textbf{Low battery (20--25\%)}: If a recharge station is within a Euclidean distance of two grid steps, the rover attempts to reach it before continuing to its main goal.
+		\item \textbf{Normal battery (\( > 25\% \))}: The rover continues toward its exploration goal.
+	\end{itemize}
+	
+	The reflex module is triggered before each planning iteration, preventing the rover from attempting long routes when the battery is dangerously low.
+	
+	
+	\section{Path Planning Module}
+	The path planning component uses the A* search algorithm implemented in \texttt{AStarPlanner}. It expands nodes using a terrain dependent cost model and integrates with multiple heuristic functions provided by \texttt{AStarHeuristics}. The planner returns the path, total cost, and diagnostic data such as nodes expanded and visited. Battery usage is proportional to terrain traversal cost.
+	
+	
+	\section{Implemented Heuristics}
+	Four heuristics were implemented for A* search are defined below:
+	
+	\begin{table}[h!]
+		\centering
+		\renewcommand{\arraystretch}{1.4}
+		\setlength{\tabcolsep}{4pt}
+		\begin{adjustbox}{max width=\textwidth}
+			\begin{tabular}{|p{2cm}|p{12cm}|p{4cm}|}
+				\hline
+				\textbf{Heuristic} & \textbf{Formula} & \textbf{Description} \\
+				\hline
+				
+				\textbf{Euclidean Distance} &
+				\begin{minipage}[t]{\linewidth}
+					\[
+					h_{euclidean}(n) = \sqrt{(x_{goal} - x_n)^2 + (y_{goal} - y_n)^2}
+					\]
+				\end{minipage}
+				&
+				Measures the straight-line distance between the current node and the goal. Simple, admissible, and computationally inexpensive. \\
+				\hline
+				
+				\textbf{Chebyshev Distance} &
+				\begin{minipage}[t]{\linewidth}
+					\[
+					h_{chebyshev}(n) = \max(|x_{goal} - x_n|, |y_{goal} - y_n|)
+					\]
+				\end{minipage}
+				&
+				Suitable for 8-directional grid movement where diagonal and orthogonal moves have equal cost. \\
+				\hline
+				
+				\textbf{Terrain-Aware Heuristic} &
+				\begin{minipage}[t]{\linewidth}
+					\[
+					\begin{aligned}
+						d_E(p_n, p_{goal}) &= \sqrt{(x_{goal} - x_n)^2 + (y_{goal} - y_n)^2} \\\\
+						C_{terrain} &= C(\text{env}(x_n, y_n)) \\\\
+						P_{terrain} &= w \cdot \frac{C_{terrain}}{C_{default}} \\\\
+						h_{terrain}(p_n, p_{goal}) &= d_E(p_n, p_{goal}) + P_{terrain}
+					\end{aligned}
+					\]
+				\end{minipage}
+				&
+				Adds a penalty based on terrain difficulty, biasing A* toward lower-cost paths while maintaining admissibility. \\
+				\hline
+				
+				\textbf{Energy Estimate Heuristic} &
+				\begin{minipage}[t]{\linewidth}
+					\[
+					\begin{aligned}
+						d_E(p_n, p_{goal}) &= \sqrt{(x_{goal} - x_n)^2 + (y_{goal} - y_n)^2} \\\\
+						d_W(p_n, p_{goal}) &= w \cdot d_E(p_n, p_{goal}) \\\\
+						\bar{C} &= \frac{1}{N} \sum_{i=0}^{N-1} C(\text{env}(\text{round}(x_i), \text{round}(y_i))) \\\\
+						h_{energy}(p_n, p_{goal}) &= d_W(p_n, p_{goal}) + 0.08 \cdot \bar{C} \cdot \frac{d_W(p_n, p_{goal})}{\max(1, d_E(p_n, p_{goal}))}
+					\end{aligned}
+					\]
+				\end{minipage}
+				&
+				Provides an energy-centric heuristic that incorporates terrain costs and energy use. It can be computationally expensive and occasionally non-admissible. \\
+				\hline
+			\end{tabular}
+		\end{adjustbox}
+		\caption{Mathematical formulations and descriptions of the four A* heuristics implemented.}
+		\label{tab:heuristics_formulas}
+	\end{table}
+
+\section{Comparative Results}
+Experimental outcomes for the four heuristics are summarized in Table~\ref{tab:results}.
+
+
+\begin{table}[h!]
+	\centering
+	\begin{tabular}{lcccccccc}
+		\toprule
+		Heuristic & Reached & Time (s) & Steps & Distance & Nodes & Visited & Battery & Recharges \\
+		\midrule
+		Euclidean & True & 0.020 & 47 & 226 & 2381 & 2381 & 60 & 2 \\
+		Chebyshev & True & 0.016 & 47 & 226 & 2455 & 2455 & 60 & 2 \\
+		Terrain-Aware & True & 0.021 & 47 & 226 & 2377 & 2377 & 60 & 2 \\
+		Energy Estimate & True & 0.297 & 53 & 269 & 3027 & 3027 & 40 & 3 \\
+		\bottomrule
+	\end{tabular}
+	\caption{Performance comparison of A* heuristics.}
+	\label{tab:results}
+\end{table}
+
+\begin{figure}[h!]
+	\centering
+	\begin{minipage}{0.48\textwidth}
+		\centering
+		\includegraphics[width=\linewidth,keepaspectratio]{heu.png}\\
+		\caption{Heuristic Path Comparison}
+		\label{fig:euclidean}
+	\end{minipage}\hfill
+	\begin{minipage}{0.48\textwidth}
+		\centering
+		\includegraphics[width=\linewidth,keepaspectratio]{explore.png}
+		\caption{Planetary Exploration Rover Path}
+		\label{fig:energy}
+	\end{minipage}
+\end{figure}
+
+\subsection{Analysis}
+\begin{itemize}
+	\item \textbf{Performance parity:} The Euclidean, Chebyshev, and Terrain Aware heuristics produced nearly identical paths, i.e. 47 steps and 226 distance, with similar node expansions, approximately 2.4k. All reached the goal with two recharges.
+	\item \textbf{Energy Estimate heuristic:} Although it succeeded, it expanded $\tilde{30}$\% more nodes, consumed 0.297 seconds in time, and required an extra recharge. The longer 53 steps path suggests potential overestimation in heuristic cost or excessive computation per node.
+	\item \textbf{Conclusion:} Simpler admissible heuristics such as Euclidean or Terrain Aware provided optimal balance between runtime and path quality. The Energy Estimate heuristic requires further calibration for admissibility and efficiency.
+\end{itemize}
+
+
+\end{document}
